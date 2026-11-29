@@ -77,3 +77,15 @@ Nine milestones over 16 weeks, one full-time developer, art and audio part time 
 - [ ] Measure the timing sheet from footage and tune `rounds.json` until the test passes against measured values (carried to M8)
 - [x] Side-crawler risk from the plan: resolved by building crawlers outright (they collide by cube, drawn on the side faces)
 
+## M5 deliverables (this repo)
+
+- [x] 16-color limit kept: 10 fixed colors plus 6 per-round cube colors — `src/game/palette.ts`
+- [x] 12 cube palettes across the 36 rounds, contrast-checked so no character blends into the cubes — `tests/palette.test.ts`
+- [x] Final sprites with animation frames for Pip, hazard ball, Chaser, egg, side crawlers and Undoer — `src/game/sprites.ts`, `src/game/looks.ts`
+- [x] Synthesized sound effects and jingles, all original — `src/audio/sounds.ts`
+- [x] Procedural babble voices for Pip and the Chaser — `src/audio/sounds.ts`
+- [x] Events-to-sound mapping and Web Audio player with first-gesture unlock, tab pause and M to mute — `src/audio/cues.ts`, `src/audio/player.ts`
+- [x] No placeholder art or sound left
+- [x] Build size budget: CI fails over 1 MB (`npm run size`); the build is about 46 kB
+- [ ] Listen-through on a phone (iOS Safari audio unlock) once deployed
+

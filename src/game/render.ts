@@ -16,12 +16,13 @@ import { enemyPose } from './enemies.ts';
 import type { Enemy } from './enemies.ts';
 import { heroPose, padRidePoint } from './hero.ts';
 import { enemyLook, heroLook, spriteOrigin } from './looks.ts';
-import { PALETTE } from './palette.ts';
-import { allCells, cellToScreen } from './pyramid.ts';
+import { cubePaletteFor, PALETTE } from './palette.ts';
+import type { CubePalette } from './palette.ts';
+import { allCells, cellToScreen, isLeftward } from './pyramid.ts';
 import type { Point } from './pyramid.ts';
 import { DESTINATION, INTERMEDIATE, START } from './rules.ts';
 import type { CubeColor } from './rules.ts';
-import { LIFE_ICON, LIFT_PAD, LIFT_PAD_COLORS } from './sprites.ts';
+import { LIFE_ICON, LIFT_PAD, LIFT_PAD_COLORS, PIP_DAZED } from './sprites.ts';
 import type { PixelSprite } from './sprites.ts';
 
 type Bitmap = HTMLCanvasElement;
@@ -56,22 +57,23 @@ function makeBitmap(w: number, h: number, paint: (x: number, y: number) => strin
 
 const cubeCache = new Map<string, Bitmap>();
 
-function cubeBitmap(topColor: string): Bitmap {
-  let bmp = cubeCache.get(topColor);
+function cubeBitmap(topColor: string, pal: CubePalette): Bitmap {
+  const key = `${topColor}|${pal.left}|${pal.right}|${pal.edge}`;
+  let bmp = cubeCache.get(key);
   if (!bmp) {
     bmp = makeBitmap(CUBE_BMP_W, CUBE_BMP_H, (x, y) => {
       switch (cubeFaceAt(x, y)) {
         case 'top':
           return topColor;
         case 'left':
-          return x === CUBE_W / 2 - 1 ? PALETTE.cubeEdge : PALETTE.cubeLeft;
+          return x === CUBE_W / 2 - 1 ? pal.edge : pal.left;
         case 'right':
-          return PALETTE.cubeRight;
+          return pal.right;
         case 'none':
           return null;
       }
     });
-    cubeCache.set(topColor, bmp);
+    cubeCache.set(key, bmp);
   }
   return bmp;
 }
@@ -102,7 +104,7 @@ const PAD_SPIN_FRAMES = 6;
 
 function padSprite(frame: number): PixelSprite {
   const c = LIFT_PAD_COLORS[Math.floor(frame / PAD_SPIN_FRAMES) % LIFT_PAD_COLORS.length];
-  return { ...LIFT_PAD, colors: { ...LIFT_PAD.colors, c: c ?? PALETTE.cubeTopIntermediate } };
+  return { ...LIFT_PAD, colors: { ...LIFT_PAD.colors, c: c ?? PALETTE.pipFeet } };
 }
 
 /** Pip blinks while frozen after being caught. */
@@ -113,7 +115,11 @@ function drawHero(ctx: CanvasRenderingContext2D, game: Game): void {
   const pose = heroPose(hero);
   if (!pose.visible) return;
   const phase = game.phase;
-  if (phase.kind === 'dying' && Math.floor(phase.t / DEATH_BLINK_FRAMES) % 2 === 1) return;
+  if (phase.kind === 'dying') {
+    if (Math.floor(phase.t / DEATH_BLINK_FRAMES) % 2 === 1) return;
+    drawSprite(ctx, PIP_DAZED, pose, isLeftward(hero.facing));
+    return;
+  }
   const look = heroLook(hero);
   drawSprite(ctx, look.sprite, pose, look.mirrored);
 }
@@ -125,7 +131,12 @@ function drawEnemy(ctx: CanvasRenderingContext2D, game: Game, enemy: Enemy): voi
   const f = game.freezeTimer;
   if (f > 0 && f <= FREEZE_WARN_FRAMES && Math.floor(f / FREEZE_BLINK_FRAMES) % 2 === 1) return;
   const look = enemyLook(enemy);
-  drawSprite(ctx, look.sprite, enemyPose(enemy), look.mirrored);
+  // The Undoer's roller carries this round's start color.
+  const sprite =
+    enemy.kind === 'undoer'
+      ? { ...look.sprite, colors: { ...look.sprite.colors, y: cubePaletteFor(game.stage).topStart } }
+      : look.sprite;
+  drawSprite(ctx, sprite, enemyPose(enemy), look.mirrored);
 }
 
 /** Something drawn on top of the pyramid, sorted by screen y so lower things overlap higher ones. */
@@ -152,11 +163,9 @@ function actors(ctx: CanvasRenderingContext2D, game: Game): Drawable[] {
   return list.sort((a, b) => a.y - b.y);
 }
 
-const TOP_COLORS: Readonly<Record<CubeColor, string>> = {
-  [START]: PALETTE.cubeTopStart,
-  [INTERMEDIATE]: PALETTE.cubeTopIntermediate,
-  [DESTINATION]: PALETTE.cubeTopGoal,
-};
+function topColor(pal: CubePalette, c: CubeColor): string {
+  return c === START ? pal.topStart : c === INTERMEDIATE ? pal.topIntermediate : pal.topGoal;
+}
 
 const FLASH_CYCLE: readonly CubeColor[] = [DESTINATION, START, INTERMEDIATE];
 
@@ -166,10 +175,11 @@ function drawPyramid(ctx: CanvasRenderingContext2D, game: Game): void {
     phase.kind === 'roundComplete'
       ? FLASH_CYCLE[Math.floor(phase.t / ROUND_FLASH_PERIOD) % FLASH_CYCLE.length]
       : undefined;
+  const pal = cubePaletteFor(game.stage);
   // Row-major order: lower rows overlap the side faces of the rows above.
   for (const cell of allCells()) {
     const p = cellToScreen(cell);
-    const bmp = cubeBitmap(TOP_COLORS[flash ?? colorAt(game.board, cell)]);
+    const bmp = cubeBitmap(topColor(pal, flash ?? colorAt(game.board, cell)), pal);
     ctx.drawImage(bmp, p.x - CUBE_W / 2, p.y - CUBE_TOP_H / 2);
   }
 }
@@ -203,7 +213,7 @@ function drawGoal(ctx: CanvasRenderingContext2D, game: Game, x: number, y: numbe
       drawText(ctx, '>', cx + 1, sy);
       cx += 5;
     }
-    ctx.fillStyle = TOP_COLORS[c];
+    ctx.fillStyle = topColor(cubePaletteFor(game.stage), c);
     ctx.fillRect(cx, sy, SWATCH_W, SWATCH_H);
     cx += SWATCH_W + 1;
   });
