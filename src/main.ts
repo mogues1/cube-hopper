@@ -1,9 +1,12 @@
+import { soundsFor } from './audio/cues.ts';
+import { AudioPlayer } from './audio/player.ts';
 import { attachKeyboard, DirectionInput } from './engine/input.ts';
 import { browserScheduler, createLoop } from './engine/loop.ts';
 import { setupScreen } from './engine/screen.ts';
 import { MAX_FRAME_MS, SCREEN_H, SCREEN_W, STEP_MS } from './game/constants.ts';
 import { createGame, updateGame } from './game/game.ts';
 import { renderFrame } from './game/render.ts';
+import { createRng } from './game/rng.ts';
 import { LEVEL_COUNT } from './game/rules.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#screen');
@@ -25,6 +28,29 @@ window.addEventListener('resize', placeHint);
 const input = new DirectionInput();
 attachKeyboard(window, input);
 
+// Sound starts on the first key press or tap (browsers block audio until then). M mutes;
+// the choice is remembered in this browser when storage is available.
+const MUTE_KEY = 'cube-hopper:muted';
+const audio = new AudioPlayer();
+const soundRng = createRng(Date.now() >>> 0); // separate from the game's, so sound never changes play
+try {
+  audio.setMuted(window.localStorage.getItem(MUTE_KEY) === '1');
+} catch {
+  // storage blocked: start unmuted
+}
+const unlockAudio = (): void => audio.unlock();
+window.addEventListener('keydown', unlockAudio);
+window.addEventListener('pointerdown', unlockAudio);
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyM' || e.repeat) return;
+  audio.setMuted(!audio.isMuted);
+  try {
+    window.localStorage.setItem(MUTE_KEY, audio.isMuted ? '1' : '0');
+  } catch {
+    // storage blocked: mute still works for this visit
+  }
+});
+
 // Dev/playtest shortcuts: ?level=N starts at level N (1–9), round 1; ?enemies=0 turns
 // enemies off (the empty pyramid of M2).
 const params = new URLSearchParams(window.location.search);
@@ -44,7 +70,7 @@ const loop = createLoop(
     maxFrameMs: MAX_FRAME_MS,
     update: () => {
       const { pressed, held } = input.poll();
-      updateGame(game, pressed, held);
+      audio.play(soundsFor(updateGame(game, pressed, held), soundRng));
     },
     render: () => renderFrame(ctx, game),
   },
@@ -56,7 +82,9 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     loop.stop();
     input.reset();
+    audio.suspend(true);
   } else {
+    audio.suspend(false);
     loop.start();
   }
 });

@@ -6,7 +6,7 @@
 
 - Logical resolution 256 × 240, portrait-friendly, integer-scaled and letterboxed.
 - Fixed 60 Hz simulation (the original refreshed at about 61.4 Hz; the difference is not perceptible).
-- 16-color palette maximum (`src/game/palette.ts`).
+- 16 colors on screen at most (`src/game/palette.ts`): 10 fixed colors for the background, text and every character, plus 6 cube colors (three tops, two side faces, the edge line) that change every round from 12 palettes. Tests check the limit and the contrast for all 36 rounds.
 - Pyramid apex centered at x = 128, top-face center y = 40; each row is 24 px lower and each cube 32 px wide, so the bottom row's base sits at y = 208.
 
 ```
@@ -90,6 +90,16 @@ Taken from the original game's published rules; see the plan doc for the full ta
 - **First appearances:** level 1 adds one kind per round: round 1 hazard balls and the egg, round 2 the freeze orb, round 3 the side crawlers, round 4 the Undoer. From level 2 everything can appear.
 - **Spawning:** the first spawn of a round is a hazard ball, then the egg whenever no egg or Chaser is out, otherwise a weighted random pick among kinds under their cap.
 - **Data:** per-level speeds and per-round pads and spawn tables live in `src/data/rounds.json`, checked at load (`src/game/config.ts`) so a bad edit fails with the exact field named. Every hop, rest and hatch time gets shorter as levels rise; spawns come faster round by round, and each level starts no easier than the previous level's first round. Lift pads: 2 per round on levels 1–2, 3 on 3–5, 4 on 6–9.
+
+## Art and audio (M5)
+
+- **Round palettes:** 12 cube palettes cycle through the 36 rounds, so every round looks different. Each is chosen so that no character's main color comes within an RGB distance of 70 of any cube top or face, the three top colors stay at least 80 apart, and the faces read apart from the tops and from each other (`tests/palette.test.ts`). The HUD goal swatches and the round-complete flash use the current palette.
+- **Fixed character colors:** sprites never use cube colors, so a character looks the same in every round. The freeze orb has its own ice color with a dark snowflake. The Undoer's roller is painted with the current round's start color, showing what it does.
+- **Animation:** Pip tucks its feet in mid-hop and shows a crossed-out eye when caught. The hazard ball squashes for a moment after each landing, the Chaser flicks its tail mid-hop, side crawlers alternate legs as they step, the Undoer tucks its feet mid-hop, and the egg wobbles while it waits to hatch. Collisions use the same animation frames as the screen.
+- **Sound:** everything is synthesized with Web Audio; there are no sound files. Effects: hop, cube change (one pitch per color, a falling tone for a revert), fall, caught, enemy drop-in, crawler skitter, hatch, lift-pad ride, freeze and thaw, catching an Undoer, Chaser lured off. Jingles: level start, round complete (shorter than the 2 s flash), extra life, game over. All melodies are original.
+- **Babble voices:** procedural gibberish from vowel-shaped syllables. Pip grumbles when caught; the Chaser yells as it falls off a pad. Different every time, never the original's speech.
+- **Sound control:** sound starts on the first key press or tap (browsers block it until then) and pauses with the game when the tab is hidden. M mutes, and the choice is remembered in that browser. A volume setting arrives with the settings screen in M6.
+- **Size:** the whole build is about 46 kB (14 kB gzipped); CI fails it if it ever passes 1 MB (`npm run size`).
 
 ## Out of scope for v1
 

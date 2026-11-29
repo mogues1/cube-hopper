@@ -1,5 +1,6 @@
 // Pixel-art sprites as character grids. All art is original (see docs/IP.md).
-// Each character maps to a palette entry; '.' is transparent.
+// Each character maps to a fixed palette color; '.' is transparent. Sprites only use the
+// fixed colors, so they look the same whatever the round's cube palette.
 
 import { PALETTE } from './palette.ts';
 
@@ -12,6 +13,13 @@ export interface PixelSprite {
   readonly anchorX: number;
   readonly anchorY: number;
 }
+
+/** Same sprite with some rows replaced (for animation frames). */
+function withRows(base: PixelSprite, replace: Readonly<Record<number, string>>): PixelSprite {
+  return { ...base, rows: base.rows.map((row, i) => replace[i] ?? row) };
+}
+
+// --- Pip ------------------------------------------------------------------------------------
 
 const PIP_COLORS = {
   o: PALETTE.pipOutline,
@@ -50,11 +58,27 @@ export const PIP_FRONT: PixelSprite = {
   ],
 };
 
+/** Mid-hop: feet tucked up under the body. */
+export const PIP_FRONT_HOP: PixelSprite = withRows(PIP_FRONT, {
+  0: '.....gg.........',
+  14: '.....ff..ff.....',
+  15: '................',
+});
+
+/** Caught: eye crossed out while everything freezes. */
+export const PIP_DAZED: PixelSprite = withRows(PIP_FRONT, {
+  6: '.obbbbwkwwkwbbo.',
+  7: '.obbbbwwkkwwbbo.',
+  8: '.obbbbbkwwkbbbo.',
+});
+
+const noEye = (s: PixelSprite): PixelSprite => ({ ...s, rows: s.rows.map((r) => r.replace(/[wk]/g, 'b')) });
+
 /** Pip seen from behind (used for upward hops). */
-export const PIP_BACK: PixelSprite = {
-  ...PIP_FRONT,
-  rows: PIP_FRONT.rows.map((r) => r.replace(/[wk]/g, 'b')),
-};
+export const PIP_BACK: PixelSprite = noEye(PIP_FRONT);
+export const PIP_BACK_HOP: PixelSprite = noEye(PIP_FRONT_HOP);
+
+// --- Enemies --------------------------------------------------------------------------------
 
 /** Hazard ball: glossy crimson sphere with one highlight. */
 export const HAZARD_BALL: PixelSprite = {
@@ -62,7 +86,7 @@ export const HAZARD_BALL: PixelSprite = {
   height: 10,
   anchorX: 5,
   anchorY: 9,
-  colors: { r: PALETTE.hazardRed, w: PALETTE.pipEyeWhite, k: PALETTE.cubeEdge },
+  colors: { r: PALETTE.hazardRed, w: PALETTE.pipEyeWhite, k: PALETTE.pipOutline },
   rows: [
     '...rrrr...',
     '.rrrrrrrr.',
@@ -77,13 +101,30 @@ export const HAZARD_BALL: PixelSprite = {
   ],
 };
 
+/** The hazard ball squashed flat for a moment after each landing. */
+export const HAZARD_BALL_SQUASH: PixelSprite = {
+  ...HAZARD_BALL,
+  rows: [
+    '..........',
+    '..........',
+    '..rrrrrr..',
+    '.rwwrrrrr.',
+    'rrwrrrrrrr',
+    'rrrrrrrrrr',
+    'rrrrrrrrrr',
+    'rrrrrrrrrr',
+    '.krrrrrrk.',
+    '..kkkkkk..',
+  ],
+};
+
 /** The Chaser's egg: speckled violet oval. */
 export const CHASER_EGG: PixelSprite = {
   width: 10,
   height: 12,
   anchorX: 5,
   anchorY: 11,
-  colors: { v: PALETTE.chaserViolet, w: PALETTE.pipEyeWhite, k: PALETTE.cubeEdge },
+  colors: { v: PALETTE.chaserViolet, w: PALETTE.pipEyeWhite, k: PALETTE.pipOutline },
   rows: [
     '...vvvv...',
     '..vvvvvv..',
@@ -106,7 +147,7 @@ export const CHASER: PixelSprite = {
   height: 16,
   anchorX: 8,
   anchorY: 15,
-  colors: { v: PALETTE.chaserViolet, w: PALETTE.pipEyeWhite, k: PALETTE.cubeEdge, f: PALETTE.pipFeet },
+  colors: { v: PALETTE.chaserViolet, w: PALETTE.pipEyeWhite, k: PALETTE.pipOutline, f: PALETTE.pipFeet },
   rows: [
     '................',
     '.....kkkkk......',
@@ -127,23 +168,30 @@ export const CHASER: PixelSprite = {
   ],
 };
 
+/** Mid-hop: tail flicks out, feet together. */
+export const CHASER_HOP: PixelSprite = withRows(CHASER, {
+  13: '.....kvvvvk.kvk.',
+  14: '......kvvk...kk.',
+  15: '......ffff......',
+});
+
 /** Freeze orb: pale ice-blue orb with a snowflake glint. */
 export const FREEZE_ORB: PixelSprite = {
   width: 10,
   height: 10,
   anchorX: 5,
   anchorY: 9,
-  colors: { b: PALETTE.cubeTopIntermediate, w: PALETTE.pipEyeWhite, k: PALETTE.pipOutline },
+  colors: { b: PALETTE.freezeIce, w: PALETTE.pipEyeWhite, k: PALETTE.pipOutline, s: PALETTE.pipOutline },
   rows: [
     '...bbbb...',
     '.bbbbbbbb.',
-    '.bbbwbbbb.',
-    'bbwbwbwbbb',
-    'bbbwwwbbbb',
-    'bwwwwwwwbb',
-    'bbbwwwbbbb',
-    '.bwbwbwbb.',
-    '.kbbwbbbk.',
+    '.bbbsbbbb.',
+    'bbsbsbsbbb',
+    'bbbsssbbbb',
+    'bsssssssbb',
+    'bbbsssbbbb',
+    '.bsbsbsbb.',
+    '.kbbsbbbk.',
     '...kkkk...',
   ],
 };
@@ -169,13 +217,22 @@ export const CRAWLER: PixelSprite = {
   ],
 };
 
-/** Undoer: small orange gremlin carrying a paint roller loaded with the start color. */
+/** Mid-step: the other pair of legs forward. */
+export const CRAWLER_STEP: PixelSprite = withRows(CRAWLER, {
+  8: 'k...kkkk...k',
+  9: '.k..k..k..k.',
+});
+
+/**
+ * Undoer: small orange gremlin carrying a paint roller. The roller (`y`) is painted with
+ * the current round's start color when drawn; the color here is only a fallback.
+ */
 export const UNDOER: PixelSprite = {
   width: 12,
   height: 12,
   anchorX: 6,
   anchorY: 11,
-  colors: { o: PALETTE.pipFeet, y: PALETTE.cubeTopStart, w: PALETTE.pipEyeWhite, k: PALETTE.pipOutline },
+  colors: { o: PALETTE.pipFeet, y: PALETTE.text, w: PALETTE.pipEyeWhite, k: PALETTE.pipOutline },
   rows: [
     'yyyyyy......',
     'kkkkkk......',
@@ -192,12 +249,20 @@ export const UNDOER: PixelSprite = {
   ],
 };
 
+/** Mid-hop: feet tucked. */
+export const UNDOER_HOP: PixelSprite = withRows(UNDOER, {
+  10: '....oo..oo..',
+  11: '............',
+});
+
+// --- Props ----------------------------------------------------------------------------------
+
 /** Colors a lift pad cycles through to look like it is spinning. */
 export const LIFT_PAD_COLORS: readonly string[] = [
-  PALETTE.cubeTopIntermediate,
-  PALETTE.cubeTopGoal,
   PALETTE.pipFeet,
+  PALETTE.freezeIce,
   PALETTE.pipSprout,
+  PALETTE.pipHighlight,
 ];
 
 /** Lift pad: a flat hexagonal disc; `c` is its current cycle color. */
@@ -206,7 +271,7 @@ export const LIFT_PAD: PixelSprite = {
   height: 6,
   anchorX: 7,
   anchorY: 1,
-  colors: { c: PALETTE.cubeTopIntermediate, w: PALETTE.pipEyeWhite, k: PALETTE.cubeEdge },
+  colors: { c: PALETTE.pipFeet, w: PALETTE.pipEyeWhite, k: PALETTE.pipOutline },
   rows: [
     '...cccccccc...',
     '.cccwwwwwwccc.',
@@ -229,13 +294,20 @@ export const LIFE_ICON: PixelSprite = {
 
 export const ALL_SPRITES: Readonly<Record<string, PixelSprite>> = {
   PIP_FRONT,
+  PIP_FRONT_HOP,
+  PIP_DAZED,
   PIP_BACK,
+  PIP_BACK_HOP,
   HAZARD_BALL,
+  HAZARD_BALL_SQUASH,
   CHASER_EGG,
   CHASER,
+  CHASER_HOP,
   FREEZE_ORB,
   CRAWLER,
+  CRAWLER_STEP,
   UNDOER,
+  UNDOER_HOP,
   LIFT_PAD,
   LIFE_ICON,
 };
